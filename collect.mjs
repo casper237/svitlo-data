@@ -24,6 +24,8 @@ async function once() {
     for (let k = 0; k < 4; k++) {
       await page.waitForTimeout(4000);
       const html = await page.content();
+      // екстрені відключення: ДТЕК прибирає графік і вішає оголошення, що графіки не діють
+      if (isEmergency(await page.evaluate(() => document.body ? document.body.innerText : ''))) return { emergency: true };
       const fact = grab(html, 'DisconSchedule.fact');
       if (fact && fact.data) return { fact, names: (grab(html, 'DisconSchedule.preset') || {}).time_type };
       console.log(`  чекаю перевірку, ${(await page.title()) || 'без заголовка'}`);
@@ -33,6 +35,12 @@ async function once() {
   } finally {
     await browser.close();
   }
+}
+
+// оголошення у видимому тексті сторінки: "введені екстрені відключення ... Графіки відключень при цьому не діють"
+function isEmergency(text) {
+  const t = text.replace(/\s+/g, ' ');
+  return /екстрен\S* відключен/i.test(t) && /графіки[^.]{0,60}не діють/i.test(t);
 }
 
 // JSON-об'єкт після "name = " у тексті сторінки (рахуємо дужки, враховуючи рядки)
@@ -66,6 +74,15 @@ let last;
 for (let i = 1; i <= 3; i++) {
   try {
     const d = await once();
+    if (d.emergency) {
+      // днів немає навмисно: старий графік зараз хибний. "emergency" має стояти перед "update", де прошивка зупиняється
+      const now = new Date();
+      const update = now.toLocaleString('uk-UA', { timeZone: 'Europe/Kyiv', dateStyle: 'short', timeStyle: 'short' });
+      mkdirSync('out', { recursive: true });
+      writeFileSync('out/kyiv-region.json', JSON.stringify({ fact: { emergency: true, data: {}, update }, checked: now.toISOString(), source: URL }));
+      console.log(`ok: екстрені відключення, графіки не діють, спроба ${i}`);
+      process.exit(0);
+    }
     check(d);
     // "fact" іде першим: прошивка читає файл потоком і зупиняється на "update" всередині fact
     const out = { fact: d.fact, checked: new Date().toISOString(), source: URL, values: d.names };
