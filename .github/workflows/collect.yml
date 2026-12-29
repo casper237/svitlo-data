@@ -21,8 +21,13 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       # антибот не пропускає headless Chromium, тому браузер з вікном на віртуальному екрані
-      - run: HEADFUL=1 xvfb-run -a node collect.mjs
+      # невдалий збір не валить запуск, щоб GitHub не слав листи; у гілці data лишається останній файл
+      - name: collect
+        id: collect
+        continue-on-error: true
+        run: HEADFUL=1 xvfb-run -a node collect.mjs
       - name: publish to data branch
+        if: steps.collect.outcome == 'success'
         run: |
           cd out
           git init -q -b data
